@@ -6,9 +6,9 @@
 // Does not read or modify anything else on the page.
 // ============================================================
 
-// Avatar is embedded as Base64 so it never depends on a file path
-// or folder structure — it will always render correctly.
-const AVATAR_DATA_URI = "avatar_forced.png";
+const AVATAR_DATA_URI = "assets/portrait-96.webp";
+const FALLBACK = "The assistant is unavailable right now. Reach Abdalrhman on WhatsApp +20 104 067 0522 or at Alkrnz279@gmail.com.";
+
 class AbdalrhmanAiChat extends HTMLElement {
   constructor() {
     super();
@@ -46,8 +46,8 @@ class AbdalrhmanAiChat extends HTMLElement {
 
         .widget-root {
           position: fixed;
-          bottom: 100px;
-          right: 24px;
+          bottom: 20px;
+          right: 20px;
           z-index: 999999;
           display: flex;
           flex-direction: column;
@@ -108,12 +108,14 @@ class AbdalrhmanAiChat extends HTMLElement {
           transform: scale(.92) translateY(12px);
           opacity: 0;
           pointer-events: none;
-          transition: transform .28s cubic-bezier(.2,.9,.25,1), opacity .22s ease;
+          visibility: hidden;
+          transition: transform .2s ease, opacity .2s ease, visibility .2s;
         }
         .chat-box.open {
           transform: scale(1) translateY(0);
           opacity: 1;
           pointer-events: auto;
+          visibility: visible;
         }
 
         .chat-header {
@@ -149,7 +151,7 @@ class AbdalrhmanAiChat extends HTMLElement {
         .close-btn {
           background: none; border: none; color: var(--muted);
           font-size: 18px; cursor: pointer; line-height: 1;
-          width: 28px; height: 28px; border-radius: 8px;
+          width: 44px; height: 44px; border-radius: 8px;
           display: grid; place-items: center; transition: .2s;
         }
         .close-btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
@@ -231,8 +233,9 @@ class AbdalrhmanAiChat extends HTMLElement {
           padding: 10px 14px;
           border-radius: 999px;
           outline: none;
-          font-size: 13.5px;
+          font-size: 16px;
           font-family: inherit;
+          min-width: 0;
         }
         .chat-input-area input::placeholder { color: var(--muted); }
         .chat-input-area input:focus { border-color: rgba(88,245,194,.4); }
@@ -240,8 +243,8 @@ class AbdalrhmanAiChat extends HTMLElement {
           background: var(--accent);
           color: #07110e;
           border: none;
-          width: 40px;
-          height: 40px;
+          width: 44px;
+          height: 44px;
           border-radius: 50%;
           cursor: pointer;
           font-weight: 800;
@@ -254,31 +257,34 @@ class AbdalrhmanAiChat extends HTMLElement {
         .chat-input-area button:disabled { opacity: .5; cursor: not-allowed; }
 
         @media (max-width: 480px) {
-          .widget-root { right: 16px; bottom: 90px; }
+          .widget-root { right: 16px; bottom: 16px; }
           .chat-box { width: calc(100vw - 32px); height: 65vh; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          * { animation: none !important; transition: none !important; }
         }
       </style>
 
       <div class="widget-root">
-        <div class="chat-box" id="chatBox">
+        <div class="chat-box" id="chatBox" role="dialog" aria-label="AI assistant">
           <div class="chat-header">
             <img src="${avatarUrl}" alt="Abdalrhman Mohammed" onerror="this.style.visibility='hidden'">
             <div class="info">
               <h4>Abdalrhman Mohammed</h4>
-              <p>AI Assistant · Online</p>
+              <p>AI assistant. Don't share patient or personal data.</p>
             </div>
             <button class="close-btn" id="closeBtn" aria-label="Close">✕</button>
           </div>
-          <div class="chat-messages" id="chatMessages"></div>
+          <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
           <div class="chat-input-area">
-            <input type="text" id="userInput" placeholder="Ask about my projects, skills..." />
+            <input type="text" id="userInput" aria-label="Your message" maxlength="1000" placeholder="Ask about my projects, skills..." />
             <button id="sendBtn" aria-label="Send">➤</button>
           </div>
         </div>
 
-        <button class="chat-button" id="toggleBtn" aria-label="Open chat">
+        <button class="chat-button" id="toggleBtn" aria-label="Ask the AI assistant" aria-expanded="false">
           <img src="${avatarUrl}" alt="Chat" onerror="this.parentElement.classList.add('no-avatar'); this.remove()">
-          <span class="ping"></span>
+          
         </button>
       </div>
     `;
@@ -298,8 +304,9 @@ class AbdalrhmanAiChat extends HTMLElement {
     const sendBtn = root.getElementById("sendBtn");
     const userInput = root.getElementById("userInput");
 
-    const openChat = () => { chatBox.classList.add("open"); this.isOpen = true; userInput.focus(); };
-    const closeChat = () => { chatBox.classList.remove("open"); this.isOpen = false; };
+    const openChat = () => { chatBox.classList.add("open"); this.isOpen = true; toggleBtn.setAttribute("aria-expanded", "true"); setTimeout(() => userInput.focus(), 220); };
+    const closeChat = () => { chatBox.classList.remove("open"); this.isOpen = false; toggleBtn.setAttribute("aria-expanded", "false"); };
+    root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.isOpen) { closeChat(); toggleBtn.focus(); } });
     const toggleChat = () => (this.isOpen ? closeChat() : openChat());
 
     toggleBtn.addEventListener("click", toggleChat);
@@ -323,6 +330,7 @@ class AbdalrhmanAiChat extends HTMLElement {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: text, history: this.history }),
+          signal: AbortSignal.timeout ? AbortSignal.timeout(28000) : undefined,
         });
 
         const data = await response.json();
@@ -336,12 +344,12 @@ class AbdalrhmanAiChat extends HTMLElement {
           // Keep the context window light
           if (this.history.length > 12) this.history = this.history.slice(-12);
         } else {
-          this.appendMessage("The assistant is temporarily unavailable. You can reach Abdalrhman directly on WhatsApp or by email.", "bot");
+          this.appendMessage(FALLBACK, "bot");
         }
       } catch (err) {
         typingEl.remove();
         console.warn("[chat] request failed", err);
-        this.appendMessage("Couldn't reach the assistant right now. Please try again shortly, or contact Abdalrhman directly on WhatsApp.", "bot");
+        this.appendMessage(FALLBACK, "bot");
       } finally {
         this.isSending = false;
         sendBtn.disabled = false;
